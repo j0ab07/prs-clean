@@ -1,6 +1,7 @@
 # Django settings for prs_api project
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -29,13 +30,25 @@ def _require(name):
     return value
 
 
+def _list(name, default=''):
+    """Read a comma-separated setting, e.g. ALLOWED_HOSTS=example.com,www.example.com"""
+    return [part.strip() for part in os.environ.get(name, default).split(',') if part.strip()]
+
+
 _load_env_file(BASE_DIR / '.env')
 
 
-# Security settings (WARNING: Update for production)
+# Security settings. Safe by default: debug pages only appear if .env says DEBUG=True
 SECRET_KEY = _require('SECRET_KEY')
-DEBUG = True  # Set to False in production
-ALLOWED_HOSTS = []  # Add domain names or IPs for production
+DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
+ALLOWED_HOSTS = _list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+
+if not DEBUG:
+    # Force HTTPS outside development
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Installed Django apps and third-party packages
 INSTALLED_APPS = [
@@ -46,7 +59,6 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django_extensions',
     'rest_framework',
     'rest_framework_simplejwt',
     'drf_spectacular',
@@ -65,8 +77,8 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-# Allow all CORS origins (WARNING: Restrict in production)
-CORS_ALLOW_ALL_ORIGINS = True
+# The dashboard is served by this app, so no other website needs access unless listed in .env
+CORS_ALLOWED_ORIGINS = _list('CORS_ALLOWED_ORIGINS')
 
 # URL configuration
 ROOT_URLCONF = 'prs_api.urls'
@@ -100,7 +112,18 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/min',
+        'register': '20/hour',
+        'identity': '20/hour',
+    },
+    # Trust the real connection address. Otherwise a made-up X-Forwarded-For header
+    # would dodge the limits. Set this to 1 if the app runs behind one proxy.
+    'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '0')),
 }
+
+# The dashboard keeps its token in memory only, so users log in again after this time
+SIMPLE_JWT = {'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30)}
 
 # Encryption key 
 ENCRYPTION_KEY = _require('ENCRYPTION_KEY')
@@ -112,6 +135,8 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # Take the write lock at the start of a transaction, so two sales cannot both use the last of the stock
+        'OPTIONS': {'transaction_mode': 'IMMEDIATE', 'timeout': 20},
     }
 }
 

@@ -1,199 +1,103 @@
 # Pandemic Resilience System (PRS)
 
-The **Pandemic Resilience System (PRS)** is a web-based platform designed to manage critical activities during pandemics, serving government officials, merchants, and the public. It supports supply chain management, vaccination tracking, and secure data handling with a focus on privacy, scalability, and role-based access control (RBAC). Built using Django, Django REST Framework, and SQLite, it includes a responsive frontend for user interaction.
+A web app for managing scarce goods and vaccination records during a pandemic. The public, merchants and government officials each get their own level of access.
 
-## Table of Contents
-- [Features](#features)
-- [Technologies](#technologies)
-- [Project Structure](#project-structure)
-- [Setup Instructions](#setup-instructions)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Running the Application](#running-the-application)
-- [API Endpoints](#api-endpoints)
-- [Role-Based Access Control (RBAC)](#role-based-access-control-rbac)
-- [Database Schema](#database-schema)
-- [Security Features](#security-features)
-- [Frontend Dashboard](#frontend-dashboard)
-- [Limitations and Future Improvements](#limitations-and-future-improvements)
-- [Contributing](#contributing)
-- [License](#license)
+Built with Django, Django REST Framework and SQLite, with a plain HTML, CSS and JavaScript dashboard.
 
-## Features
-- **PRS-Id Generation**: Assigns unique identifiers to individuals, linked to encrypted National Identifiers.
-- **Supply Chain Management**: Enforces purchase limits and schedules for critical items (e.g., face masks, milk) based on date of birth.
-- **Vaccination Tracking**: Manages vaccination records with JSON support (planned NoSQL integration).
-- **Merchant Management**: Allows merchants to enroll, manage stock, and record sales while complying with restrictions.
-- **Government Dashboard**: Enables officials to monitor supply chains, vaccination records, and audit access logs.
-- **Public Dashboard**: Lets individuals view records, locate supplies, and upload vaccination data.
-- **Security**: Uses JWT authentication, RBAC, and AES-256 encryption for sensitive data.
-- **Scalability**: Features indexed tables and stateless RESTful APIs for large datasets.
+> This is a university project for learning, not a production health system. Do not put real personal data in it.
 
-## Technologies
-- **Backend**: Django 4.x, Django REST Framework, SQLite
-- **Authentication**: Simple JWT (JSON Web Tokens)
-- **Encryption**: AES-256 (via `django-encrypted-model-fields`), PBKDF2 hashing
-- **Frontend**: HTML, CSS, JavaScript (vanilla)
-- **API Documentation**: OpenAPI 3.0.3 (via `drf-spectacular`)
-- **Dependencies**: See `requirements.txt` (e.g., `django-cors-headers`, `pycryptodome`)
+## What it does
+- **PRS ID:** each person registers once, using their national identifier, and gets a unique PRS ID.
+- **Purchase limits:** critical items (e.g. masks, milk) have a daily or weekly limit per person, and can be limited to one day of the week.
+- **Stock:** each sale is taken out of the merchant's stock, and refused if there is not enough.
+- **Vaccination records:** people upload their own records, which stay *Pending* until an official confirms them.
+- **Audit log:** every change an official makes through the API is recorded and cannot be edited there.
 
-## Secrets you must supply
-Copy `.env.example` to `.env` and replace the placeholders before running any `manage.py` command. The app stops with a message until you do.
+## Setup
+You need Python 3.10 or newer (tested on 3.11) and Git.
 
-| Name | How to generate |
+```bash
+git clone https://github.com/j0ab07/prs-clean.git
+cd prs-clean
+python -m venv venv
+source venv/bin/activate        # Windows PowerShell: venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env` and replace the placeholders with **your own** values. The app stops with a message until you do.
+
+| Name | What to put |
 |---|---|
-| `SECRET_KEY` | `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"` |
-| `ENCRYPTION_KEY` (32 characters) | `python -c "import secrets; print(secrets.token_hex(16))"` |
+| `SECRET_KEY` | Output of `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"` |
+| `ENCRYPTION_KEY` | Output of `python -c "import secrets; print(secrets.token_hex(16))"`. Keep a copy: without it, encrypted data cannot be read. |
+| `DEBUG` | `True` for local development. Remove it on a real server, where the app then forces HTTPS. |
+| `DEFAULT_ADMIN_PASSWORD` | Only needed by `python manage.py reset_users`, which **deletes all PRS data**. |
 
-`python manage.py reset_users` also needs `DEFAULT_ADMIN_PASSWORD` in `.env` if it has to create an admin.
+Then create the database and start the app:
 
-## Setup Instructions
+```bash
+python manage.py migrate
+python manage.py runserver
+```
 
-### Prerequisites
-- **Python**: 3.8 or higher, I would recommend version 3.11, Download here: [Python](https://www.python.org/downloads/)
-- **Git**: To clone the repository, Download Git here: [Git](https://git-scm.com/downloads)
-- **Virtualenv**: Recommended for isolated environments
-- **Browser**: Chrome, Firefox, or any modern browser
+- Dashboard: http://localhost:8000/
+- API documentation: http://localhost:8000/api/docs/
 
-### Installation
-1. **Clone the Repository**:
-   ```bash
-   git clone https://github.com/j0ab07/prs.git
-   cd prs
-   ```
+### Creating the first government official
+Nobody can sign up as an official. Register a normal account on the dashboard, then run:
 
-2. **Create and Activate a Virtual Environment**:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+```bash
+python manage.py make_official their_username
+```
 
-3. **Install Dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
+After that, officials can appoint others by sending `{"username": "..."}` to `POST /api/v1/government-officials/`.
 
-4. **Apply Database Migrations**:
-   ```bash
-   python manage.py makemigrations
-   python manage.py migrate
-   ```
+## Who can do what
 
-5. **Create a Superuser** (optional, for admin access):
-   ```bash
-   python manage.py createsuperuser
-   ```
+| Records | Public | Merchant | Government |
+|---|---|---|---|
+| Individuals | Own: create, read, update | No access | All |
+| Merchants | Read (no licence shown) | Own: create, read, update | All |
+| Critical items | Read | Read | All |
+| Merchant stock | Read | Own: create, read, update | All |
+| Purchases | Own: create, read | Own shop: create, read, update quantity | All |
+| Vaccination records | Own: upload, read | No access | All |
+| Government officials | No access | No access | List, appoint, remove |
+| Access logs | No access | No access | Read only |
 
-### Running the Application
-1. **Start the Django Development Server**:
-   ```bash
-   python manage.py runserver
-   ```
+All endpoints are under `/api/v1/` and need an `Authorization: Bearer <token>` header, except `register/`. Get a token from `POST /api/token/`.
 
-2. **Access the Application**:
-   - **Frontend Dashboard**: `http://localhost:8000/`
-   - **API Documentation (Swagger UI)**: `http://localhost:8000/api/docs/`
-   - **Admin Interface**: `http://localhost:8000/admin/` (use superuser credentials)
+## Security design
 
-3. **Register a User**:
-   - Via the frontend registration form at `http://localhost:8000/` or API:
-     ```bash
-     curl -X POST http://localhost:8000/api/v1/register/ \
-     -H "Content-Type: application/json" \
-     -d '{"username": "testuser", "password": "pass123", "role": "public"}'
-     ```
+| Risk | What the app does | Where |
+|---|---|---|
+| Reading other people's data | Two checks: which actions a role may use, then which records that user can reach. Anything not listed is refused. | `prs/permissions.py`, `get_queryset` in `prs/views.py` |
+| Making yourself an official | Registration only offers public and merchant accounts | `RegisterSerializer` |
+| Stolen database | National identifiers and business licences are encrypted with AES-256 (EAX mode), which also detects tampering. The API only returns the last four characters. | `prs/fields.py` |
+| Registering twice to double a limit | A keyed hash (HMAC-SHA256) of each identifier must be unique | `lookup_hash` in `prs/fields.py` |
+| Two sales at once passing the same check | Limit, stock and sale are handled in one locked transaction | `prs/purchasing.py` |
+| Password guessing | 10 login attempts a minute per address, and Django's password rules at sign-up | `prs/throttles.py` |
+| Script injection | Table rows are built with `textContent`, never from HTML strings | `addRow` in `static/script.js` |
+| Unsafe settings | Debug mode is off, and other websites are blocked (CORS), unless `.env` says otherwise | `prs_api/settings.py` |
 
-4. **Obtain a JWT Token**:
-   ```bash
-   curl -X POST http://localhost:8000/api/token/ \
-   -H "Content-Type: application/json" \
-   -d '{"username": "testuser", "password": "pass123"}'
-   ```
+## Tests
 
-## API Endpoints
-The PRS API is available at `http://localhost:8000/api/v1/` and requires JWT authentication (`Authorization: Bearer <token>`). Key endpoints include:
+```bash
+python manage.py test
+```
 
-| Endpoint                              | Method | Description                              | Role Access                     |
-|---------------------------------------|--------|------------------------------------------|---------------------------------|
-| `/api/v1/register/`                   | POST   | Register a new user                     | All (no auth)                  |
-| `/api/v1/user-profile/`               | GET    | Get logged-in user’s profile            | Public, Merchant, Government   |
-| `/api/v1/individuals/`                | GET, POST | List/create individuals                | Public (own), Government (all) |
-| `/api/v1/critical-items/`             | GET, POST | List/create critical items             | Public (read), Government (all)|
-| `/api/v1/merchants/`                  | GET, POST | List/create merchants                  | Public (read), Merchant (own), Government |
-| `/api/v1/merchant-stock/`             | GET, POST | List/create merchant stock             | Public (read), Merchant (own), Government |
-| `/api/v1/purchases/`                  | GET, POST | List/create purchases                  | Public (own), Merchant (own), Government |
-| `/api/v1/vaccination-records/`        | GET, POST | List/create vaccination records        | Public (own), Government (all) |
-| `/api/v1/vaccination-records/upload/` | POST   | Upload vaccination record              | Public (own), Government       |
-| `/api/v1/government-officials/`       | GET, POST | List/create government officials       | Government                     |
-| `/api/v1/access-logs/`                | GET, POST | List/create access logs                | Government                     |
+The tests act as each kind of user and try to break the rules above, e.g. reading someone else's vaccination record or buying with a negative quantity.
 
-View detailed specifications in the Swagger UI at `/api/docs/` or in `prs_schema.json`.
+## Known limits
+- Nobody checks that a national identifier really belongs to the person who enters it.
+- Dates of birth and vaccination details are protected by access control but not encrypted.
+- Only changes are logged, not views, and changes made in Django's `/admin/` site go to its own history instead.
+- The login limit does not cover `/admin/`. It is also counted per server process, so a larger deployment needs a shared cache such as Redis.
+- Allowed purchase days use UTC.
+- SQLite suits a demo. Use PostgreSQL for real traffic.
 
-## Role-Based Access Control (RBAC)
-Three roles are supported:
-- **Public**: View/update own records, check item availability, record purchases, upload vaccination records.
-- **Merchant**: Manage own merchant profile, update stock, record sales.
-- **Government**: Full CRUD access to all entities, audit access logs.
+## Upgrading from the first version
+The first version stored identifiers as one-way hashes, which cannot be converted. Rename or delete the old `db.sqlite3` and run `python manage.py migrate` again.
 
-RBAC is implemented via `RoleBasedPermission` in `views.py`, using `UserProfile` and `GovernmentOfficial` models.
-
-| Entity                  | Public Access                     | Merchant Access                     | Government Access               |
-|-------------------------|-----------------------------------|-------------------------------------|---------------------------------|
-| Individuals             | Create/Read/Update (own)          | None (indirect via API)             | Full CRUD                       |
-| Merchants               | Read                              | Create/Read/Update (own)            | Full CRUD                       |
-| Critical Items          | Read                              | Read                                | Full CRUD                       |
-| Merchant Stock          | Read                              | Create/Read/Update (own)            | Full CRUD                       |
-| Purchases               | Read/Create (own)                 | Create/Read/Update (own)            | Full CRUD                       |
-| Vaccination Records     | Read/Create (own)                 | None                                | Full CRUD                       |
-| Government Officials    | None                              | None                                | Full CRUD                       |
-| Access Logs             | None                              | None                                | Read/Create                     |
-
-## Database Schema
-The SQLite database (`db.sqlite3`) includes tables defined in `models.py`:
-- **individuals**: PRS-Ids, hashed national identifiers, DOB.
-- **user_profiles**: Links users to individuals or merchants.
-- **merchants**: Business details with hashed licenses.
-- **critical_items**: Item restrictions (limits, allowed days).
-- **merchant_stock**: Merchant inventory.
-- **purchases**: Transaction logs with restriction checks.
-- **vaccination_records**: Vaccination data with JSON support.
-- **government_officials**: Official roles.
-- **access_logs**: Government action audits.
-
-Sensitive fields (`national_identifier`, `business_license`) use PBKDF2 hashing, with AES-256 encryption via `EncryptedCharField`.
-
-## Security Features
-- **JWT Authentication**: Via `rest_framework_simplejwt` with short-lived tokens.
-- **Data Protection**:
-  - PBKDF2 hashing for sensitive fields (`models.py`).
-  - AES-256 encryption via `EncryptedCharField` (`fields.py`).
-- **RBAC**: Enforced by `RoleBasedPermission` (`views.py`).
-- **CORS**: Configured in `settings.py` (update `CORS_ALLOWED_ORIGINS` for production).
-- **HTTPS**: Assumed for production.
-- **Auditing**: Government actions logged in `access_logs`.
-
-## Frontend Dashboard
-The frontend (`static/index.html`, `styles.css`, `script.js`) is a single-page application with:
-- **Login/Registration**: Forms for authentication and account creation.
-- **Role-Based UI**: Displays tables/forms based on user role.
-- **Responsive Design**: CSS Grid and media queries for mobile support.
-- **API Integration**: JavaScript `fetch` for API interactions (e.g., `createIndividual`, `getPurchases`).
-
-## Limitations and Future Improvements
-- **NoSQL Integration**: Vaccination records use a JSON field; plan MongoDB migration for scalability.
-- **PDF Uploads**: Unstructured data (e.g., PDF certificates) not implemented; plan a `vaccination_files` table.
-- **Custom APIs**: `/api/v1/stock/nearby/` and `/api/v1/vaccination-records/bulk-upload/` not implemented.
-- **Production Readiness**:
-  - Use PostgreSQL or MongoDB instead of SQLite.
-  - Secure `SECRET_KEY` and `ENCRYPTION_KEY` in environment variables.
-  - Restrict CORS and disable `DEBUG` in `settings.py`.
-- **Testing**: Add unit tests with `pytest`.
-
-## Contributing
-1. Fork the repository.
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Commit changes: `git commit -m "Add your feature"`
-4. Push to the branch: `git push origin feature/your-feature`
-5. Open a pull request.
-
-Report issues at [GitHub Issues](https://github.com/j0ab07/prs/issues).
+## AI assistance
+The original app was a university project. The security review, fixes and tests in this version were done with help from an AI assistant (Claude).

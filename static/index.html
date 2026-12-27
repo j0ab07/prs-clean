@@ -24,7 +24,6 @@
                     <label for="reg_role">Role:</label>
                     <select id="reg_role" name="role" required>
                         <option value="public">Public</option>
-                        <option value="government">Government</option>
                         <option value="merchant">Merchant</option>
                     </select>
                     <button type="submit">Register</button>
@@ -228,7 +227,8 @@
                         <form id="purchase-form">
                             <input type="hidden" id="purchase_id">
                             <label for="purchase_prs_id">PRS ID:</label>
-                            <select id="purchase_prs_id" required></select><br>
+                            <input type="text" id="purchase_prs_id" list="purchase-prs-ids" autocomplete="off" required>
+                            <datalist id="purchase-prs-ids"></datalist><br>
                             <label for="purchase_merchant">Merchant ID:</label>
                             <select id="purchase_merchant" required></select><br>
                             <label for="purchase_item">Item ID:</label>
@@ -308,7 +308,6 @@
                                 <tr>
                                     <th>Official ID</th>
                                     <th>Username</th>
-                                    <th>Password Hash</th>
                                     <th>Role</th>
                                     <th>Created At</th>
                                 </tr>
@@ -325,7 +324,7 @@
                             <thead>
                                 <tr>
                                     <th>Log ID</th>
-                                    <th>Official ID</th>
+                                    <th>Official</th>
                                     <th>Action</th>
                                     <th>Timestamp</th>
                                 </tr>

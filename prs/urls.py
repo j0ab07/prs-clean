@@ -5,7 +5,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     IndividualViewSet, CriticalItemViewSet, MerchantViewSet,
     MerchantStockViewSet, PurchaseViewSet, VaccinationRecordViewSet,
-    GovernmentOfficialViewSet, AccessLogViewSet, register_user, UserProfileView
+    GovernmentOfficialViewSet, AccessLogViewSet, RegisterView, UserProfileView
 )
 
 # Initialize DRF router
@@ -23,6 +23,6 @@ router.register(r'access-logs', AccessLogViewSet, basename='access-logs')
 # Define URL patterns
 urlpatterns = [
     path('', include(router.urls)),  # Include router-generated URLs
-    path('register/', register_user, name='register_user'),  # User registration endpoint
+    path('register/', RegisterView.as_view(), name='register_user'),  # User registration endpoint
     path('user-profile/', UserProfileView.as_view(), name='user-profile'),  # User profile endpoint
 ]
